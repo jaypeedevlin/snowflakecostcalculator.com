@@ -63,15 +63,16 @@
 
 				<div class="field gen2">
 					<label class="switch">
-						<input type="checkbox" id="isGen2" role="switch">
+						<input type="checkbox" id="isGen2" role="switch" checked>
 						<span class="track" aria-hidden="true"></span>
 						Gen 2 warehouse
 					</label>
-					<div class="seg seg-sm" id="cloudProviderContainer" role="radiogroup" aria-label="Cloud provider" hidden>
+					<div class="seg seg-sm" id="cloudProviderContainer" role="radiogroup" aria-label="Cloud provider">
 						<label><input type="radio" name="cloudProvider" value="aws" checked><span>AWS</span></label>
 						<label><input type="radio" name="cloudProvider" value="azure"><span>Azure</span></label>
 						<label><input type="radio" name="cloudProvider" value="gcp"><span>GCP</span></label>
 					</div>
+					<p class="hint gen2-hint" id="gen2Hint">New warehouses have defaulted to Gen 2 since June 2026.</p>
 				</div>
 
 				<div class="pair">
@@ -105,27 +106,27 @@
 
 			<section class="panel result" aria-live="polite" aria-atomic="true">
 				<p class="result-label" id="resultLabel">Cost per run</p>
-				<output class="result-value" id="result" for="minutes cost">$2.00</output>
+				<output class="result-value" id="result" for="minutes cost">$2.70</output>
 				<dl class="stats">
 					<div><dt>Credits used</dt><dd id="credits">1.00</dd></div>
-					<div><dt>Effective $/credit</dt><dd id="rate">$2.00</dd></div>
-					<div id="perRunRow" hidden><dt>Per run</dt><dd id="perRun">$2.00</dd></div>
+					<div><dt>Effective $/credit</dt><dd id="rate">$2.70</dd></div>
+					<div id="perRunRow" hidden><dt>Per run</dt><dd id="perRun">$2.70</dd></div>
 					<div id="monthlyRow" hidden><dt>Per month</dt><dd id="monthly">$0.00</dd></div>
 				</dl>
-				<p class="formula" id="formula">1 credit/hr × 60 min × $2.00</p>
+				<p class="formula" id="formula">1 credit/hr × 60 min × $2.00 × 1.35 Gen 2</p>
 			</section>
 		</main>
 
 		<a class="dock" id="dock" href="#result" aria-hidden="true" tabindex="-1">
 			<span class="dock-label" id="dockLabel">Cost per run</span>
-			<span class="dock-value" id="dockValue">$2.00</span>
+			<span class="dock-value" id="dockValue">$2.70</span>
 		</a>
 
 		<details class="panel notes">
 			<summary>How is this calculated?</summary>
 			<p>Cost = credits per hour for the warehouse size × runtime in hours × your price per credit.</p>
 			<p>Snowflake's list price is around $2.00 per credit, but it varies by cloud provider, region, edition and whether you have a capacity contract.</p>
-			<p>Gen 2 warehouses consume credits at a higher rate: we apply 1.35× on AWS and GCP, and 1.25× on Azure.</p>
+			<p>Gen 2 warehouses consume credits at a higher rate: we apply 1.35× on AWS and GCP, and 1.25× on Azure. Snowflake has created new standard warehouses as Gen 2 by default since June 2026; turn the toggle off for older Gen 1 warehouses.</p>
 			<p>Actual cost may vary based on concurrent queries, auto-suspend settings and the 60-second minimum billed each time a warehouse resumes.</p>
 		</details>
 
