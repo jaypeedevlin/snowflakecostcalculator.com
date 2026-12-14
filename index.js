@@ -1,142 +1,116 @@
+const GEN2_MULTIPLIERS = { aws: 1.35, gcp: 1.35, azure: 1.25 };
+const FIELDS = ['warehouseMultiplier', 'runtimeMinutes', 'costPerCredit', 'isGen2', 'cloudProvider', 'multiplier'];
+
 class SnowflakeCalculator {
-    constructor() {
-        this.initializeElements();
-        this.attachEventListeners();
-        this.initializeApp();
-    }
+	constructor() {
+		this.form = document.getElementById('calculatorForm');
+		this.isGen2 = document.getElementById('isGen2');
+		this.cloudProviderContainer = document.getElementById('cloudProviderContainer');
+		this.minutes = document.getElementById('minutes');
+		this.cost = document.getElementById('cost');
+		this.out = Object.fromEntries(
+			['result', 'resultLabel', 'dockLabel', 'dockValue', 'credits', 'rate', 'perRun', 'perRunRow', 'monthly', 'monthlyRow', 'formula']
+				.map(id => [id, document.getElementById(id)])
+		);
 
-    initializeElements() {
-        this.form = document.getElementById('calculatorForm');
-        this.warehouse = document.getElementById('warehouse');
-        this.isGen2 = document.getElementById('isGen2');
-        this.cloudProvider = document.getElementById('cloudProvider');
-        this.cloudProviderContainer = document.getElementById('cloudProviderContainer');
-        this.minutes = document.getElementById('minutes');
-        this.cost = document.getElementById('cost');
-        this.multiplier = document.getElementById('multiplier');
-        this.result = document.getElementById('result');
-    }
+		this.form.addEventListener('input', () => this.calculate());
+		this.form.addEventListener('change', () => this.calculate());
+		this.form.addEventListener('submit', e => e.preventDefault());
 
-    attachEventListeners() {
-        ['warehouse', 'minutes', 'cost', 'multiplier', 'cloudProvider'].forEach(id => {
-            document.getElementById(id).addEventListener('input', () => this.calculate());
-        });
+		this.restore();
+		this.calculate();
+		this.watchResult();
+	}
 
-        this.isGen2.addEventListener('change', () => {
-            this.cloudProviderContainer.style.display = this.isGen2.checked ? 'flex' : 'none';
-            this.calculate();
-        });
+	watchResult() {
+		const dock = document.getElementById('dock');
+		if (!('IntersectionObserver' in window)) return;
+		new IntersectionObserver(([entry]) => {
+			dock.classList.toggle('show', !entry.isIntersecting && entry.boundingClientRect.top > 0);
+		}).observe(this.out.result);
+	}
 
-        this.form.addEventListener('submit', (e) => e.preventDefault());
-    }
+	radio(name) {
+		return this.form.elements[name].value;
+	}
 
-    initializeApp() {
-        this.retrieveFromCookie();
-        document.getElementById('page').classList.remove('hidden');
-    }
+	setRadio(name, value) {
+		const input = this.form.querySelector(`input[name="${name}"][value="${value}"]`);
+		if (input) input.checked = true;
+	}
 
-    calculate() {
-        const warehouseMultiplier = parseInt(this.warehouse.value) || 0;
-        const runtimeMinutes = parseFloat(this.minutes.value) || 0;
-        let costPerCredit = parseFloat(this.cost.value) || 0;
-        const multiplierValue = parseInt(this.multiplier.value);
+	calculate() {
+		const creditsPerHour = parseInt(this.radio('warehouse')) || 0;
+		const runtimeMinutes = parseFloat(this.minutes.value) || 0;
+		const baseCost = parseFloat(this.cost.value) || 0;
+		const frequency = parseInt(this.radio('multiplier'));
+		const isGen2 = this.isGen2.checked;
+		const cloudProvider = this.radio('cloudProvider');
 
-        // Apply Gen 2 warehouse cloud provider multiplier if checked
-        if (this.isGen2.checked) {
-            const cloudProviderValue = this.cloudProvider.value;
-            const cloudMultipliers = {
-                'aws': 1.35,
-                'gcp': 1.35,
-                'azure': 1.25
-            };
-            
-            if (cloudProviderValue in cloudMultipliers) {
-                costPerCredit *= cloudMultipliers[cloudProviderValue];
-            }
-        }
+		this.cloudProviderContainer.hidden = !isGen2;
 
-        const baseResult = warehouseMultiplier * runtimeMinutes / 60 * costPerCredit;
-        const formattedBase = this.formatCurrency(baseResult);
+		const rate = isGen2 ? baseCost * (GEN2_MULTIPLIERS[cloudProvider] || 1) : baseCost;
+		const credits = creditsPerHour * runtimeMinutes / 60;
+		const perRun = credits * rate;
+		const recurring = !isNaN(frequency);
 
-        let resultText = `Total cost: ${formattedBase}`;
+		const label = recurring ? 'Cost per year' : 'Cost per run';
+		const headline = this.currency(recurring ? perRun * frequency : perRun);
+		this.out.resultLabel.textContent = label;
+		this.out.result.textContent = headline;
+		this.out.dockLabel.textContent = label;
+		this.out.dockValue.textContent = headline;
+		this.out.credits.textContent = credits.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+		this.out.rate.textContent = this.currency(rate);
+		this.out.perRunRow.hidden = !recurring;
+		this.out.monthlyRow.hidden = !recurring;
+		if (recurring) {
+			this.out.perRun.textContent = this.currency(perRun);
+			this.out.monthly.textContent = this.currency(perRun * frequency / 12);
+		}
 
-        if (!isNaN(multiplierValue)) {
-            const annualCost = baseResult * multiplierValue;
-            resultText += `/run or ${this.formatCurrency(annualCost)}/year`;
-        }
+		const gen2Note = isGen2 ? ` × ${GEN2_MULTIPLIERS[cloudProvider]} Gen 2` : '';
+		this.out.formula.textContent =
+			`${creditsPerHour} credit${creditsPerHour === 1 ? '' : 's'}/hr × ${runtimeMinutes} min × ${this.currency(baseCost)}${gen2Note}`;
 
-        this.result.innerHTML = resultText;
-        this.saveToCookie(warehouseMultiplier, runtimeMinutes, parseFloat(this.cost.value) || 0, this.isGen2.checked, this.cloudProvider.value);
-    }
+		this.save({
+			warehouseMultiplier: creditsPerHour,
+			runtimeMinutes,
+			costPerCredit: baseCost,
+			isGen2,
+			cloudProvider,
+			multiplier: this.radio('multiplier'),
+		});
+	}
 
-    formatCurrency(amount) {
-        return amount.toLocaleString('en-US', {
-            style: 'currency',
-            currency: 'USD',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-    }
+	currency(amount) {
+		return amount.toLocaleString('en-US', {
+			style: 'currency',
+			currency: 'USD',
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		});
+	}
 
-    saveToCookie(warehouseMultiplier, runtimeMinutes, costPerCredit, isGen2, cloudProvider) {
-        const oneYear = new Date(Date.now() + 31536000000).toUTCString();
-        const cookies = [
-            [`warehouseMultiplier=${warehouseMultiplier}`, oneYear],
-            [`runtimeMinutes=${runtimeMinutes}`, oneYear],
-            [`costPerCredit=${costPerCredit}`, oneYear],
-            [`isGen2=${isGen2}`, oneYear],
-            [`cloudProvider=${cloudProvider}`, oneYear]
-        ];
+	save(values) {
+		const expires = new Date(Date.now() + 31536000000).toUTCString();
+		FIELDS.forEach(key => {
+			document.cookie = `${key}=${encodeURIComponent(values[key])};expires=${expires};path=/;SameSite=Strict`;
+		});
+	}
 
-        cookies.forEach(([value, expires]) => {
-            document.cookie = `${value};expires=${expires};path=/;SameSite=Strict`;
-        });
-    }
+	restore() {
+		const cookies = Object.fromEntries(
+			document.cookie.split(';').map(c => c.trim().split('=').map(decodeURIComponent))
+		);
 
-    retrieveFromCookie() {
-        const cookies = Object.fromEntries(
-            document.cookie.split(';')
-                .map(cookie => cookie.trim().split('='))
-        );
-
-        this.warehouse.value = parseInt(cookies.warehouseMultiplier) || 1;
-        this.minutes.value = parseFloat(cookies.runtimeMinutes) || 60;
-        this.cost.value = parseFloat(cookies.costPerCredit) || 2.00;
-        
-        if (cookies.isGen2 === 'true') {
-            this.isGen2.checked = true;
-            this.cloudProviderContainer.style.display = 'flex';
-            
-            if (cookies.cloudProvider) {
-                this.cloudProvider.value = cookies.cloudProvider;
-            }
-        }
-
-        this.calculate();
-    }
-
-    getCookie(name) {
-        const value = `; ${document.cookie}`;
-        const parts = value.split(`; ${name}=`);
-        return parts.length === 2 ? parts.pop().split(';').shift() : null;
-    }
+		this.setRadio('warehouse', parseInt(cookies.warehouseMultiplier) || 1);
+		this.minutes.value = parseFloat(cookies.runtimeMinutes) || 60;
+		this.cost.value = parseFloat(cookies.costPerCredit) || 2;
+		this.isGen2.checked = cookies.isGen2 === 'true';
+		if (cookies.cloudProvider) this.setRadio('cloudProvider', cookies.cloudProvider);
+		if (cookies.multiplier !== undefined) this.setRadio('multiplier', cookies.multiplier);
+	}
 }
 
-// Initialize the calculator when the DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
-    new SnowflakeCalculator();
-});
-
-function showModal() {
-  var modal = document.getElementById("myModal");
-  var span = document.getElementsByClassName("close")[0];
-  modal.style.display = "block";
-  span.onclick = function () {
-    modal.style.display = "none";
-  };
-  window.onclick = function (event) {
-    if (event.target == modal) {
-      modal.style.display = "none";
-    }
-  };
-}
+new SnowflakeCalculator();
